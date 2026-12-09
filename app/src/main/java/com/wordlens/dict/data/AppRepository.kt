@@ -70,23 +70,30 @@ class AppRepository(private val context: Context) {
         var desc = ""
         val entryCount: Long
 
-        when (format) {
-            DictFormat.MDX -> {
-                val (header, count) = DictIndexDb.buildMdictIndex(storedFile, isMdd = false, dbFile, cacheFile)
-                if (header.title.isNotBlank() && header.title != "MDict 词典") {
-                    title = header.title
+        try {
+            when (format) {
+                DictFormat.MDX -> {
+                    val (header, count) = DictIndexDb.buildMdictIndex(storedFile, isMdd = false, dbFile, cacheFile)
+                    if (header.title.isNotBlank() && header.title != "MDict 词典") {
+                        title = header.title
+                    }
+                    desc = header.description
+                    entryCount = count
                 }
-                desc = header.description
-                entryCount = count
+                DictFormat.MDD -> {
+                    val (header, count) = DictIndexDb.buildMdictIndex(storedFile, isMdd = true, dbFile, cacheFile)
+                    desc = header.description
+                    entryCount = count
+                }
+                DictFormat.TSV_TXT -> {
+                    entryCount = DictIndexDb.buildTsvIndex(storedFile, dbFile)
+                }
             }
-            DictFormat.MDD -> {
-                val (header, count) = DictIndexDb.buildMdictIndex(storedFile, isMdd = true, dbFile, cacheFile)
-                desc = header.description
-                entryCount = count
-            }
-            DictFormat.TSV_TXT -> {
-                entryCount = DictIndexDb.buildTsvIndex(storedFile, dbFile)
-            }
+        } catch (t: Throwable) {
+            storedFile.delete()
+            dbFile.delete()
+            cacheFile.delete()
+            throw t
         }
 
         synchronized(this) {

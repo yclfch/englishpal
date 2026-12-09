@@ -433,9 +433,14 @@ object MdictParser {
 
     private fun parseHeaderAttributes(xml: String): Map<String, String> {
         val map = LinkedHashMap<String, String>()
-        val regex = Regex("""(\w+)\s*=\s*"([^"]*)"""")
+        val regex = Regex("""(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
         for (m in regex.findAll(xml)) {
-            map[m.groupValues[1]] = m.groupValues[2]
+            val value = if (m.groupValues[2].isNotEmpty() || xml.contains("${m.groupValues[1]}=\"")) {
+                m.groupValues[2]
+            } else {
+                m.groupValues[3]
+            }
+            map[m.groupValues[1]] = value
         }
         return map
     }

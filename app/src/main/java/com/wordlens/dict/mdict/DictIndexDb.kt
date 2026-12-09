@@ -38,8 +38,8 @@ object DictIndexDb {
         if (dbFile.exists()) dbFile.delete()
         val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
         try {
-            db.execSQL("PRAGMA synchronous=OFF")
-            db.execSQL("PRAGMA journal_mode=MEMORY")
+            db.rawQuery("PRAGMA journal_mode=OFF", null).use { it.moveToFirst() }
+            db.rawQuery("PRAGMA synchronous=OFF", null).use { it.moveToFirst() }
             db.execSQL(
                 """
                 CREATE TABLE entries (
@@ -92,7 +92,7 @@ object DictIndexDb {
         val db = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
         var count = 0L
         try {
-            db.execSQL("PRAGMA synchronous=OFF")
+            db.rawQuery("PRAGMA synchronous=OFF", null).use { it.moveToFirst() }
             db.execSQL(
                 """
                 CREATE TABLE entries (
@@ -244,19 +244,33 @@ object DictIndexDb {
             .lowercase(Locale.ROOT)
     }
 
+    private fun writeLongString(out: DataOutputStream, text: String) {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        out.writeInt(bytes.size)
+        out.write(bytes)
+    }
+
+    private fun readLongString(inp: DataInputStream): String {
+        val len = inp.readInt()
+        if (len <= 0) return ""
+        val bytes = ByteArray(len)
+        inp.readFully(bytes)
+        return String(bytes, Charsets.UTF_8)
+    }
+
     fun writeMetaCache(file: File, header: MdictHeader, blocks: List<RecordBlockInfo>) {
         DataOutputStream(BufferedOutputStream(file.outputStream())).use { out ->
-            out.writeInt(1) // schema version
-            out.writeUTF(header.title)
-            out.writeUTF(header.description)
-            out.writeUTF(header.encodingName)
+            out.writeInt(2) // schema version
+            writeLongString(out, header.title)
+            writeLongString(out, header.description)
+            writeLongString(out, header.encodingName)
             out.writeFloat(header.version)
             out.writeInt(header.encryptedFlags)
             out.writeInt(header.styleSheet.size)
             for ((k, v) in header.styleSheet) {
-                out.writeUTF(k)
-                out.writeUTF(v.first)
-                out.writeUTF(v.second)
+                writeLongString(out, k)
+                writeLongString(out, v.first)
+                writeLongString(out, v.second)
             }
             out.writeInt(blocks.size)
             for (b in blocks) {
@@ -273,18 +287,18 @@ object DictIndexDb {
         return runCatching {
             DataInputStream(BufferedInputStream(file.inputStream())).use { inp ->
                 val schema = inp.readInt()
-                if (schema != 1) return null
-                val title = inp.readUTF()
-                val description = inp.readUTF()
-                val encoding = inp.readUTF()
+                if (schema != 2) return null
+                val title = readLongString(inp)
+                val description = readLongString(inp)
+                val encoding = readLongString(inp)
                 val version = inp.readFloat()
                 val encrypted = inp.readInt()
                 val styleCount = inp.readInt()
                 val styleMap = LinkedHashMap<String, Pair<String, String>>(styleCount)
                 repeat(styleCount) {
-                    val k = inp.readUTF()
-                    val p = inp.readUTF()
-                    val s = inp.readUTF()
+                    val k = readLongString(inp)
+                    val p = readLongString(inp)
+                    val s = readLongString(inp)
                     styleMap[k] = p to s
                 }
                 val blockCount = inp.readInt()
